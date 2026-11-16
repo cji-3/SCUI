@@ -1,9 +1,9 @@
 #include "SCUI.h"
 
-Tabel *tabel;
+Label *tabel;
 TextBox *textBox;
 Button *button;
-Tabel *tabel1;
+Label *tabel1;
 
 void bc(){
 	tabel1->text=textBox->text;

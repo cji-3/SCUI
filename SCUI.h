@@ -21,6 +21,11 @@
 #ifndef SCUI_H
 #define SCUI_H
 
+//為了cpp
+#ifdef __cplusplus
+extern "C"{
+#endif
+
 #include<stdbool.h>
 
 typedef struct SDL_Texture SDL_Texture;
@@ -38,14 +43,14 @@ void Init(const char *title,int w,int h);
  */
 void Loop();
 
+//Cell就是元件的指標
+typedef void *Cell;
+
 typedef enum Type{
 	BUTTON,
 	TABEL,
 	TEXTBOX
 }Type;
-
-//Cell就是元件的指標
-typedef void *Cell;
 
 typedef struct Button{
 	Type type;	/**< Read-only */
@@ -67,14 +72,14 @@ typedef struct Button{
  */
 Button *CreateButton(int x,int y,char *text,void (*func)(void));
 
-typedef struct Tabel{
+typedef struct Label{
 	Type type;	/**< Read-only */
 	int x;
 	int y;
 	char *text;
 	int max_w;
 	SDL_Texture *tt;	/**< Read-only */
-}Tabel;
+}Label;
 
 /**
  * \brief 創建標籤
@@ -84,7 +89,7 @@ typedef struct Tabel{
  *
  * \return 標籤物件
  */
-Tabel *CreateTabel(int x,int y,char *text);
+Label *CreateTabel(int x,int y,char *text);
 
 typedef struct TextBox{
 	Type type;	/**< Read-only */
@@ -112,5 +117,10 @@ TextBox *CreateTextBox(int x,int y,int w);
  * \param cell 要更新之元件
  */
 void RenewCell(Cell cell);
+
+//為了cpp
+#ifdef __cplusplus
+}
+#endif
 
 #endif

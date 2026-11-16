@@ -128,7 +128,7 @@ void renderButton(const Button *button){
 	}
 }
 
-void renderTabel(const Tabel *tabel){
+void renderTabel(const Label *tabel){
 	SDL_FRect fr;
 	if(tabel->tt){
 		setFr(fr,tabel->x,tabel->y,tabel->tt->w,tabel->tt->h);
@@ -155,7 +155,6 @@ void renderTextBox(const TextBox *textBox){
 
 	if(inputCell==textBox && textBox->sc){
 		SDL_SetRenderDrawColor(renderer,0,0,0,255);
-		SDL_Texture *tt=textBox->tt;
 		
 		int w;
 		char *t=(char*)malloc(sizeof(char)*1024);
@@ -186,7 +185,7 @@ void rendering(){
 				renderButton((Button*)cell);
 				break;
 			case TABEL:
-				renderTabel((Tabel*)cell);
+				renderTabel((Label*)cell);
 				break;
 			case TEXTBOX:
 				renderTextBox((TextBox*)cell);
@@ -348,8 +347,8 @@ Button *CreateButton(int x,int y,char *text,void (*func)(void)){
 	return out;
 }
 
-Tabel *CreateTabel(int x,int y,char *text){
-	Tabel *out=(Tabel*)malloc(sizeof(Tabel));
+Label *CreateTabel(int x,int y,char *text){
+	Label *out=(Label*)malloc(sizeof(Label));
 	out->type=TABEL;
 	out->x=x; out->y=y; out->text=text; out->max_w=300;
 
@@ -383,7 +382,7 @@ void RenewCell(Cell cell){
 			break;
 		}
 		case TABEL:{
-			Tabel *tabel=(Tabel*)cell;
+			Label *tabel=(Label*)cell;
 			debug("%s",tabel->text);
 			SDL_Surface *sf=TTF_RenderText_Blended_Wrapped(font,tabel->text,0,(SDL_Color){0,0,0,255},tabel->max_w);
 			tabel->tt=SDL_CreateTextureFromSurface(renderer,sf);
