@@ -21,6 +21,8 @@
 #ifndef SCUI_H
 #define SCUI_H
 
+#include<stdbool.h>
+
 typedef struct SDL_Texture SDL_Texture;
 
 /**
@@ -29,7 +31,7 @@ typedef struct SDL_Texture SDL_Texture;
  * \param w 視窗寬度
  * \param h 視窗高度
  */
-void Init(char *title,int w,int h);
+void Init(const char *title,int w,int h);
 
 /**
  * \brief 在一切設定完成後進入Loop
@@ -92,6 +94,7 @@ typedef struct TextBox{
 	char *text;
 	SDL_Texture *tt;	/**< Read-only */
 	int cursor;	/**< Read-only */	// |ab ->0 a|b ->1
+	bool sc;	/**< Read-only */	//顯示游標？用於時間控制
 }TextBox;
 
 /**

@@ -25,6 +25,7 @@
 #include "SDL3/SDL.h"
 #include "SDL3/SDL_keycode.h"
 #include "SDL3/SDL_rect.h"
+#include "SDL3/SDL_timer.h"
 #include "SDL3_ttf/SDL_ttf.h"
 #include "CLS/CLS.h"
 #include "SCUI.h"
@@ -36,13 +37,16 @@ static SDL_Renderer *renderer;
 static CLS_List *list;
 static TTF_Font *font;
 static TextBox *inputCell=NULL;
+static SDL_TimerID timerId;
+
+#define SDL_EVENT_SC SDL_EVENT_USER	//自訂事件
 
 #define setFr(FR,X,Y,W,H) do{fr.x=X;fr.y=Y;fr.w=W;fr.h=H;}while(0)
 #define cellToType(/* Cell* */CELL) ((Button*)CELL)->type
 
 #define debug(...) printf(__VA_ARGS__)
 
-void Init(char *title,int w,int h){
+void Init(const char *title,int w,int h){
 	SDL_Init(SDL_INIT_VIDEO);
 	window=SDL_CreateWindow(title,w,h,0);
 	renderer=SDL_CreateRenderer(window,NULL);
@@ -55,7 +59,59 @@ void Init(char *title,int w,int h){
 
 /******************************************/
 
-void renderButton(Button *button){
+//回傳在cursor的指標
+char *utf8ToCursor(char *utf8Text,int cursor){
+	char *out=utf8Text;
+	for(int i=0;i<cursor;i++){
+		do{
+			out++;
+		}
+		while(!((*out ^ 0b10000000) & 0b11000000) && *out!='\0');
+	}
+	return out;
+}
+
+//刪除utf8字串的第幾個字 cursor: a|b del'a' is 1; if cursor==0 is max
+void utf8Backspace(char *utf8Text,int _cursor){
+	if(!_cursor || *utf8Text=='\0' || !utf8Text) return;
+	int cursor;
+	if(_cursor>SDL_utf8strlen(utf8Text))
+		cursor=SDL_utf8strlen(utf8Text);
+	else cursor=_cursor;
+
+	char *t=(char*)malloc(sizeof(char)*1024);
+	strcpy(t,utf8Text);
+	char *_t=t;
+	char *u=NULL;
+	for(int i=0;i<cursor;i++){
+		if(i==cursor-1) u=t;
+		t++;
+		while(!((*t ^ 0b10000000) & 0b11000000) && *t!='\0') t++;
+	}
+
+	*(utf8Text+(u-_t))='\0';
+	strcat(utf8Text,t);
+	free(_t);
+}
+
+//回傳給定的X座標應位於那個游標位置
+int textBoxCursor(const TextBox *textBox,int cx){
+	int w;
+	char *t=(char*)malloc(sizeof(char)*1024);
+	strcpy(t,textBox->text);
+
+	int i=SDL_utf8strlen(textBox->text)+1;
+	do{
+		TTF_GetStringSize(font,t,0,&w,NULL);
+		utf8Backspace(t,1024);
+		i--;
+	}while(cx<textBox->x+4+w && i!=0);
+
+	free(t);
+	return i;
+}
+
+void renderButton(const Button *button){
 	SDL_FRect fr;
 
 	setFr(fr,button->x,button->y,button->tt?button->tt->w+8:58,button->tt?button->tt->h+8:TTF_GetFontHeight(font)+8);
@@ -72,7 +128,7 @@ void renderButton(Button *button){
 	}
 }
 
-void renderTabel(Tabel *tabel){
+void renderTabel(const Tabel *tabel){
 	SDL_FRect fr;
 	if(tabel->tt){
 		setFr(fr,tabel->x,tabel->y,tabel->tt->w,tabel->tt->h);
@@ -80,7 +136,7 @@ void renderTabel(Tabel *tabel){
 	}
 }
 
-void renderTextBox(TextBox *textBox){
+void renderTextBox(const TextBox *textBox){
 	SDL_FRect fr;
 
 	setFr(fr,textBox->x,textBox->y,textBox->w,TTF_GetFontHeight(font)+8);
@@ -88,16 +144,41 @@ void renderTextBox(TextBox *textBox){
 	SDL_RenderFillRect(renderer,&fr);
 
 	setFr(fr,textBox->x+2,textBox->y+2,textBox->w-4,TTF_GetFontHeight(font)+4);
-	SDL_SetRenderDrawColor(renderer,190,190,190,255);
+	if(inputCell!=textBox) SDL_SetRenderDrawColor(renderer,170,170,170,255);
+	else SDL_SetRenderDrawColor(renderer,190,190,190,255);
 	SDL_RenderFillRect(renderer,&fr);
 
 	if(textBox->tt){
 		setFr(fr,textBox->x+4,textBox->y+4,textBox->tt->w,textBox->tt->h);
 		SDL_RenderTexture(renderer,textBox->tt,NULL,&fr);
 	}
+
+	if(inputCell==textBox && textBox->sc){
+		SDL_SetRenderDrawColor(renderer,0,0,0,255);
+		SDL_Texture *tt=textBox->tt;
+		
+		int w;
+		char *t=(char*)malloc(sizeof(char)*1024);
+		strcpy(t,textBox->text);
+		for(int i=0;i<SDL_utf8strlen(textBox->text)-textBox->cursor;i++){
+			utf8Backspace(t,1024);
+		}
+		TTF_GetStringSize(font,t,0,&w,NULL);
+
+		SDL_RenderLine(
+			renderer,
+			textBox->x+4+w,
+			textBox->y+4,
+			textBox->x+4+w,
+			textBox->y+TTF_GetFontHeight(font)
+		);
+	}
 }
 
 void rendering(){
+	SDL_SetRenderDrawColor(renderer,200,200,200,255);
+	SDL_RenderClear(renderer);
+
 	for(int i=0;i<CLS_Len(list);i++){
 		Cell cell=*(Cell**)CLS_Get(list,i);
 		switch(cellToType(cell)){
@@ -112,40 +193,23 @@ void rendering(){
 				break;
 		}
 	}
+
+	SDL_RenderPresent(renderer);
 }
 
 /******************************************/
 
-//刪除utf8字串的第幾個字 cursor: a|b del'a' is 1; if cursor==0 is max
-void utf8Backspace(char *utf8Text,int _cursor){
-	if(!_cursor || *utf8Text=='\0' || !utf8Text) return;
-	int cursor;
-	if(_cursor>SDL_utf8strlen(utf8Text))
-		cursor=SDL_utf8strlen(utf8Text);
-	else cursor=_cursor;
-
-	char *t=(char*)malloc(sizeof(char)*1024);
-	strcpy(t,utf8Text);
-	char *_t=t;
-	char *u=NULL;
-	debug("\n_t=%p",t);
-	for(int i=0;i<cursor;i++){
-		if(i==cursor-1) u=t;
-		t++;
-		while(!((*t ^ 0b10000000) & 0b11000000) && *t!='\0'){
-			t++;
-		}
-	}
-	debug(",t=%p,u=%p,*t=%d",t,u,*t);
-
-	*(utf8Text+(u-_t))='\0';
-	debug(",utf8=%s,t=%s",utf8Text,t);
-	strcat(utf8Text,t);
-	free(_t);
+unsigned int textBoxSc(void *cell,unsigned int id,unsigned int g){
+	((TextBox*)cell)->sc=!((TextBox*)cell)->sc;
+	SDL_Event event;
+	event.type=SDL_EVENT_SC;
+	SDL_PushEvent(&event);
+	return g;
 }
 
 void eventTreat(bool *_quit){
 	SDL_Event event;
+
 	if(SDL_WaitEvent(&event)){
 		do{
 			switch(event.type){
@@ -154,6 +218,7 @@ void eventTreat(bool *_quit){
 					break;
 				case SDL_EVENT_MOUSE_BUTTON_DOWN:{
 					SDL_FPoint p={event.button.x,event.button.y};
+
 					for(int i=0;i<CLS_Len(list);i++){
 						Cell *cell=*(Cell**)CLS_Get(list,i);
 
@@ -164,12 +229,26 @@ void eventTreat(bool *_quit){
 						}
 						else if(cellToType(cell)==TEXTBOX){
 							TextBox *textBox=(TextBox*)cell;
+
 							SDL_FRect fr={textBox->x,textBox->y,textBox->w,TTF_GetFontHeight(font)+8};
 							if(SDL_PointInRectFloat(&p,&fr)){
-								SDL_StartTextInput(window);
-								inputCell=textBox;
+								if(inputCell!=textBox){
+									SDL_StartTextInput(window);
+									timerId=SDL_AddTimer(500,textBoxSc,textBox);
+								}
+								else if(inputCell==textBox){
+									textBox->cursor=textBoxCursor(textBox,p.x);
+								}
+
 								SDL_Rect rect={textBox->x+4,textBox->y+4,textBox->w-4,TTF_GetFontHeight(font)};
 								SDL_SetTextInputArea(window,&rect,0);
+
+								inputCell=textBox;
+							}
+							else if(inputCell==textBox){
+								SDL_StopTextInput(window);
+								SDL_RemoveTimer(timerId);
+								inputCell=NULL;
 							}
 						}
 					}
@@ -177,10 +256,19 @@ void eventTreat(bool *_quit){
 				}
 				case SDL_EVENT_TEXT_INPUT:
 					if(inputCell){
+						char *t=(char*)malloc(sizeof(char)*1024);
+						strcpy(t,inputCell->text);
+						*utf8ToCursor(inputCell->text,inputCell->cursor)='\0';
+						strcat(inputCell->text,event.text.text);
+						strcat(inputCell->text,utf8ToCursor(t,inputCell->cursor));
+						free(t);
 						inputCell->cursor+=SDL_utf8strlen(event.text.text);
-						strcat(((TextBox*)inputCell)->text,event.text.text);
-						debug("%s\n",((TextBox*)inputCell)->text);
 						RenewCell(inputCell);
+
+						int w;
+						TTF_GetStringSize(font,inputCell->text,0,&w,NULL);
+						SDL_Rect rect={inputCell->x+4+w,inputCell->y+4,inputCell->w-4,TTF_GetFontHeight(font)};
+						SDL_SetTextInputArea(window,&rect,0);
 					}
 					break;
 				case SDL_EVENT_KEY_DOWN:
@@ -201,11 +289,31 @@ void eventTreat(bool *_quit){
 								if(inputCell->cursor) inputCell->cursor--;
 								RenewCell(inputCell);
 								break;
+							case SDLK_RETURN:
+								if(inputCell){
+									SDL_StopTextInput(window);
+									SDL_RemoveTimer(timerId);
+									inputCell=NULL;
+								}
+								break;
+							case SDLK_V:
+								if(event.key.mod & SDL_KMOD_CTRL){
+									char *ct=SDL_GetClipboardText();
+									char *t=(char*)malloc(sizeof(char)*1024);
+									strcpy(t,inputCell->text);
+									*utf8ToCursor(inputCell->text,inputCell->cursor)='\0';
+									strcat(inputCell->text,ct);
+									strcat(inputCell->text,utf8ToCursor(t,inputCell->cursor));
+									inputCell->cursor+=SDL_utf8strlen(ct);
+									RenewCell(inputCell);
+									free(t);
+								}
+								break;
 						}
 					}
 			}
+			debug("type:%d\n",event.type);
 		}while(SDL_PollEvent(&event));
-		if(inputCell) debug("%d ",inputCell->cursor);
 	}
 }
 
@@ -220,12 +328,7 @@ void Loop(){
 	while(!_quit){
 		eventTreat(&_quit);
 
-		SDL_SetRenderDrawColor(renderer,200,200,200,255);
-		SDL_RenderClear(renderer);
-
 		rendering();
-
-		SDL_RenderPresent(renderer);
 	}
 	quit();
 }
@@ -262,7 +365,7 @@ TextBox *CreateTextBox(int x,int y,int w){
 	TextBox *out=(TextBox*)malloc(sizeof(TextBox));
 	out->type=TEXTBOX;
 	out->x=x; out->y=y; out->w=w; out->text=(char*)malloc(sizeof(char)*1024);
-	out->text[0]='\0'; out->cursor=0;
+	out->text[0]='\0'; out->cursor=0; out->sc=true;
 
 	out->tt=NULL;
 
@@ -281,7 +384,8 @@ void RenewCell(Cell cell){
 		}
 		case TABEL:{
 			Tabel *tabel=(Tabel*)cell;
-			SDL_Surface *sf=TTF_RenderText_Blended(font,tabel->text,0,(SDL_Color){0,0,0,255});
+			debug("%s",tabel->text);
+			SDL_Surface *sf=TTF_RenderText_Blended_Wrapped(font,tabel->text,0,(SDL_Color){0,0,0,255},tabel->max_w);
 			tabel->tt=SDL_CreateTextureFromSurface(renderer,sf);
 			SDL_DestroySurface(sf);
 			break;
