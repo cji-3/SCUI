@@ -89,7 +89,7 @@ typedef struct Label{
  *
  * \return 標籤物件
  */
-Label *CreateTabel(int x,int y,char *text);
+Label *CreateLabel(int x,int y,char *text);
 
 typedef struct TextBox{
 	Type type;	/**< Read-only */
