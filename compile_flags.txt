@@ -1,3 +1,3 @@
 -Iextern/include
--I.
+-Iinclude
 -std=c99
