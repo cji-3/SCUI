@@ -49,11 +49,13 @@ typedef void *Cell;
 typedef enum Type{
 	BUTTON,
 	TABEL,
-	TEXTBOX
+	TEXTBOX,
+	CANVAS
 }Type;
 
 typedef struct Button{
 	Type type;	/**< Read-only */
+	bool show;
 	int x;
 	int y;
 	char *text;
@@ -70,10 +72,11 @@ typedef struct Button{
  *
  * \return 按鈕物件
  */
-Button *CreateButton(int x,int y,char *text,void (*func)(void));
+Button *NewButton(int x,int y,char *text,void (*func)(void));
 
 typedef struct Label{
 	Type type;	/**< Read-only */
+	bool show;
 	int x;
 	int y;
 	char *text;
@@ -89,10 +92,11 @@ typedef struct Label{
  *
  * \return 標籤物件
  */
-Label *CreateLabel(int x,int y,char *text);
+Label *NewLabel(int x,int y,char *text);
 
 typedef struct TextBox{
 	Type type;	/**< Read-only */
+	bool show;
 	int x;
 	int y;
 	int w;
@@ -110,7 +114,27 @@ typedef struct TextBox{
  *
  * \return 輸入框物件
  */
-TextBox *CreateTextBox(int x,int y,int w);
+TextBox *NewTextBox(int x,int y,int w);
+
+typedef struct Canvas{
+	Type type;	/**< Read-only */
+	bool show;
+	int x;
+	int y;
+	int w;
+	int h;
+	SDL_Texture *texture;
+}Canvas;
+
+/**
+ * \brief 創建畫布
+ * \param x x座標
+ * \param y y座標
+ * \param w 寬度
+ *
+ * \return 畫布物件
+ */
+Canvas *NewCanvas(int x,int y,int w,int h);
 
 /**
  * \brief 更新元件(Cell) 在您利用元件結構更改任何值時都需要此來更新它們

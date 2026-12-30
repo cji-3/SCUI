@@ -23,14 +23,11 @@
  */
 
 #include "SDL3/SDL.h"
-#include "SDL3/SDL_keycode.h"
-#include "SDL3/SDL_rect.h"
-#include "SDL3/SDL_timer.h"
 #include "SDL3_ttf/SDL_ttf.h"
 #include "CLS/CLS.h"
 #include "SCUI.h"
-#include<stdio.h>
-#include<stdbool.h>
+#include <stdio.h>
+#include <stdbool.h>
 
 static SDL_Window *window;
 static SDL_Renderer *renderer;
@@ -43,6 +40,7 @@ static SDL_TimerID timerId;
 
 #define setFr(FR,X,Y,W,H) do{fr.x=X;fr.y=Y;fr.w=W;fr.h=H;}while(0)
 #define cellToType(/* Cell* */CELL) ((Button*)CELL)->type
+#define cellToShow(/* Cell* */SHOW) ((Button*)SHOW)->show
 
 #define debug(...) printf(__VA_ARGS__)
 
@@ -180,6 +178,7 @@ void rendering(){
 
 	for(int i=0;i<CLS_Len(list);i++){
 		Cell cell=*(Cell**)CLS_Get(list,i);
+		if(!cellToShow(cell)) continue;
 		switch(cellToType(cell)){
 			case BUTTON:
 				renderButton((Button*)cell);
@@ -198,12 +197,26 @@ void rendering(){
 
 /******************************************/
 
+//每{500}毫秒此函式會被呼叫一次。用於標記是否顯示游標(sc)。
+//並傳送一個自訂事件通知渲染器渲染游標。
 unsigned int textBoxSc(void *cell,unsigned int id,unsigned int g){
 	((TextBox*)cell)->sc=!((TextBox*)cell)->sc;
 	SDL_Event event;
 	event.type=SDL_EVENT_SC;
 	SDL_PushEvent(&event);
 	return g;
+}
+
+//使事件迴圈跑一次更新
+void renewEvent(){
+	//就是傳入一個自訂事件而已
+	SDL_Event event;
+
+	//暫時使用此事件
+	//反正本來就無直接檢查是某是此事件
+	//基本就是拿來更新事件迴圈用途
+	event.type=SDL_EVENT_SC;
+	SDL_PushEvent(&event);
 }
 
 void eventTreat(bool *_quit){
@@ -334,9 +347,9 @@ void Loop(){
 
 /******************************************/
 
-Button *CreateButton(int x,int y,char *text,void (*func)(void)){
+Button *NewButton(int x,int y,char *text,void (*func)(void)){
 	Button *out=(Button*)malloc(sizeof(Button));
-	out->type=BUTTON;
+	out->type=BUTTON; out->show=true;
 	out->x=x; out->y=y; out->text=text; out->func=func;
 
 	SDL_Surface *sf=TTF_RenderText_Blended(font,text,0,(SDL_Color){0,0,0,255});
@@ -347,9 +360,9 @@ Button *CreateButton(int x,int y,char *text,void (*func)(void)){
 	return out;
 }
 
-Label *CreateLabel(int x,int y,char *text){
+Label *NewLabel(int x,int y,char *text){
 	Label *out=(Label*)malloc(sizeof(Label));
-	out->type=TABEL;
+	out->type=TABEL; out->show=true;
 	out->x=x; out->y=y; out->text=text; out->max_w=300;
 
 	SDL_Surface *sf=TTF_RenderText_Blended_Wrapped(font,text,0,(SDL_Color){0,0,0,255},out->max_w);
@@ -360,15 +373,24 @@ Label *CreateLabel(int x,int y,char *text){
 	return out;
 }
 
-TextBox *CreateTextBox(int x,int y,int w){
+TextBox *NewTextBox(int x,int y,int w){
 	TextBox *out=(TextBox*)malloc(sizeof(TextBox));
-	out->type=TEXTBOX;
+	out->type=TEXTBOX; out->show=true;
 	out->x=x; out->y=y; out->w=w; out->text=(char*)malloc(sizeof(char)*1024);
 	out->text[0]='\0'; out->cursor=0; out->sc=true;
 
 	out->tt=NULL;
 
 	CLS_Psh(list,&out);	//*(TextBox**)
+	return out;
+}
+
+Canvas *NewCanvas(int x,int y,int w,int h){
+	Canvas *out=(Canvas*)malloc(sizeof(Canvas));
+	out->type=CANVAS; out->show=true;
+	out->x=x; out->y=y; out->w=w; out->h=h;
+
+	CLS_Psh(list,&out);	//*(Canvas**)
 	return out;
 }
 
@@ -397,4 +419,5 @@ void RenewCell(Cell cell){
 			break;
 		}
 	}
+	renewEvent();
 }
